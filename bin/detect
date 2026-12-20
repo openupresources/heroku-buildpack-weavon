@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Weavon is a system dependency, not a language, so this buildpack always applies.
+echo "Weavon"
+exit 0

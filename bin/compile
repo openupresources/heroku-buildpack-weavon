@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Installs Weavon (https://weavon.org), a drop-in Pandoc replacement, into
+# vendor/weavon/bin, with a `pandoc` symlink so it's found as Pandoc.
+#
+# Usage: bin/compile BUILD_DIR CACHE_DIR ENV_DIR
+
+set -euo pipefail
+
+BUILD_DIR=$1
+CACHE_DIR=$2
+ENV_DIR=$3
+
+DEFAULT_WEAVON_VERSION="v0.3.1"
+if [ -f "$ENV_DIR/WEAVON_VERSION" ]; then
+  WEAVON_VERSION=$(cat "$ENV_DIR/WEAVON_VERSION")
+else
+  WEAVON_VERSION=$DEFAULT_WEAVON_VERSION
+fi
+
+case "$(uname -m)" in
+  x86_64) WEAVON_PLATFORM="x86_64-unknown-linux-gnu" ;;
+  aarch64) WEAVON_PLATFORM="aarch64-unknown-linux-gnu" ;;
+  *) echo " !     Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
+WEAVON_PACKAGE="weavon-${WEAVON_VERSION}-${WEAVON_PLATFORM}"
+WEAVON_URL="https://github.com/weavon/weavon/releases/download/${WEAVON_VERSION}/${WEAVON_PACKAGE}.tar.gz"
+WEAVON_TARBALL="$CACHE_DIR/${WEAVON_PACKAGE}.tar.gz"
+BIN_DIR="$BUILD_DIR/vendor/weavon/bin"
+RUNTIME_BIN_DIR="\$HOME/vendor/weavon/bin"
+
+echo "-----> Installing Weavon ${WEAVON_VERSION}"
+mkdir -p "$CACHE_DIR" "$BIN_DIR"
+
+if [ -f "$WEAVON_TARBALL" ]; then
+  echo "       Using cached ${WEAVON_PACKAGE}.tar.gz"
+else
+  # Drop tarballs for other versions so the cache doesn't grow forever.
+  rm -f "$CACHE_DIR"/weavon-*.tar.gz
+  echo "       Downloading $WEAVON_URL"
+  if ! curl --fail --silent --show-error --location --output "$WEAVON_TARBALL" "$WEAVON_URL"; then
+    rm -f "$WEAVON_TARBALL"
+    echo " !     Error downloading $WEAVON_URL" >&2
+    exit 1
+  fi
+fi
+
+tar xzf "$WEAVON_TARBALL" --strip-components 1 -C "$BIN_DIR" "${WEAVON_PACKAGE}/weavon"
+chmod 755 "$BIN_DIR/weavon"
+ln -sf weavon "$BIN_DIR/pandoc"
+
+echo "       $("$BIN_DIR/pandoc" --version | head -n 2 | tail -n 1)"
+
+PROFILE_PATH="$BUILD_DIR/.profile.d/weavon.sh"
+mkdir -p "$(dirname "$PROFILE_PATH")"
+echo "export PATH=\"$RUNTIME_BIN_DIR:\$PATH\"" > "$PROFILE_PATH"
